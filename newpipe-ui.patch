@@ -1,0 +1,1191 @@
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/MainFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/MainFragment.java
+index 1a5e5aa..690ebe3 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/MainFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/MainFragment.java
+@@ -90,7 +90,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
+         youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
+         youtubeRestrictedModeEnabled = prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
+         mainTabsPositionKey = getString(R.string.main_tabs_position_key);
+-        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, false);
++        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, true);
+     }
+ 
+     @Override
+@@ -124,7 +124,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
+             setupTabs();
+         }
+ 
+-        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, false);
++        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, true);
+         if (mainTabsPositionBottom != newMainTabsPosition) {
+             mainTabsPositionBottom = newMainTabsPosition;
+             updateTabLayoutPosition();
+@@ -240,20 +240,39 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
+         tabLayout.setSelectedTabIndicatorGravity(
+                 bottom ? INDICATOR_GRAVITY_TOP : INDICATOR_GRAVITY_BOTTOM);
+ 
++        // float the bottom bar as a pill, keep the top bar edge to edge
++        final float density = getResources().getDisplayMetrics().density;
++        final int side = bottom ? Math.round(16 * density) : 0;
++        final int gap = bottom ? Math.round(8 * density) : 0;
++        tabParams.setMargins(side, gap, side, gap);
+         tabLayout.setLayoutParams(tabParams);
+         viewPager.setLayoutParams(pagerParams);
+ 
+         // change the background and icon color of the tab layout:
+         // service-colored at the top, app-background-colored at the bottom
+-        tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
+-                bottom ? android.R.attr.windowBackground : R.attr.colorPrimary));
++        if (bottom) {
++            tabLayout.setBackgroundResource(R.drawable.bottom_tabs_background);
++        } else {
++            tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
++                    R.attr.header_background_color));
++        }
+ 
+         @ColorInt final int iconColor = bottom
+                 ? ThemeHelper.resolveColorFromAttr(requireContext(), android.R.attr.colorAccent)
+                 : Color.WHITE;
+         tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
+-        tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
+-        tabLayout.setSelectedTabIndicatorColor(iconColor);
++        // at the bottom the selected tab is marked by a red icon instead of an indicator line
++        tabLayout.setTabIconTint(bottom
++                ? new ColorStateList(
++                        new int[][] {{android.R.attr.state_selected}, {}},
++                        new int[] {Color.WHITE, Color.GRAY})
++                : ColorStateList.valueOf(iconColor));
++        // at the bottom the selected tab sits on a translucent pill
++        if (bottom) {
++            tabLayout.setSelectedTabIndicator(R.drawable.tab_glass_indicator);
++            tabLayout.setSelectedTabIndicatorGravity(TabLayout.INDICATOR_GRAVITY_STRETCH);
++        }
++        tabLayout.setSelectedTabIndicatorColor(bottom ? 0x26FFFFFF : iconColor);
+     }
+ 
+     @Override
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/detail/VideoDetailFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/detail/VideoDetailFragment.java
+index 5930721..595d733 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/detail/VideoDetailFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/detail/VideoDetailFragment.java
+@@ -2001,7 +2001,7 @@ public final class VideoDetailFragment
+         activity.getWindow().getDecorView().setSystemUiVisibility(0);
+         activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+         activity.getWindow().setStatusBarColor(ThemeHelper.resolveColorFromAttr(
+-                requireContext(), android.R.attr.colorPrimary));
++                requireContext(), android.R.attr.colorPrimaryDark));
+     }
+ 
+     private void hideSystemUi() {
+diff --git a/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamInfoItemHolder.java b/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamInfoItemHolder.java
+index 80f62ee..d736e55 100644
+--- a/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamInfoItemHolder.java
++++ b/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamInfoItemHolder.java
+@@ -1,6 +1,8 @@
+ package org.schabi.newpipe.info_list.holder;
+ 
+ import android.text.TextUtils;
++import android.view.View;
++import android.widget.ImageView;
+ import android.view.ViewGroup;
+ import android.widget.TextView;
+ 
+@@ -10,6 +12,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+ import org.schabi.newpipe.extractor.stream.StreamType;
+ import org.schabi.newpipe.info_list.InfoItemBuilder;
+ import org.schabi.newpipe.local.history.HistoryRecordManager;
++import org.schabi.newpipe.util.image.CoilHelper;
+ import org.schabi.newpipe.util.Localization;
+ 
+ /*
+@@ -60,6 +63,12 @@ public class StreamInfoItemHolder extends StreamMiniInfoItemHolder {
+         final StreamInfoItem item = (StreamInfoItem) infoItem;
+ 
+         itemAdditionalDetails.setText(getStreamInfoDetailLine(item));
++
++        final ImageView avatar = itemView.findViewById(R.id.itemUploaderAvatar);
++        if (avatar != null) {
++            avatar.setVisibility(View.VISIBLE);
++            CoilHelper.INSTANCE.loadAvatar(avatar, item.getUploaderAvatars());
++        }
+     }
+ 
+     private String getStreamInfoDetailLine(final StreamInfoItem infoItem) {
+diff --git a/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamMiniInfoItemHolder.java b/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamMiniInfoItemHolder.java
+index 73f66b5..15bd12d 100644
+--- a/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamMiniInfoItemHolder.java
++++ b/app/src/main/java/org/schabi/newpipe/info_list/holder/StreamMiniInfoItemHolder.java
+@@ -5,7 +5,6 @@ import android.view.ViewGroup;
+ import android.widget.ImageView;
+ import android.widget.TextView;
+ 
+-import androidx.core.content.ContextCompat;
+ 
+ import org.schabi.newpipe.R;
+ import org.schabi.newpipe.database.stream.model.StreamStateEntity;
+@@ -57,8 +56,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
+ 
+         if (item.getDuration() > 0) {
+             itemDurationView.setText(Localization.getDurationString(item.getDuration()));
+-            itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
+-                    R.color.duration_background_color));
++            itemDurationView.setBackgroundResource(R.drawable.badge_duration);
+             itemDurationView.setVisibility(View.VISIBLE);
+ 
+             StreamStateEntity state2 = null;
+@@ -77,8 +75,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
+             }
+         } else if (StreamTypeUtil.isLiveStream(item.getStreamType())) {
+             itemDurationView.setText(R.string.duration_live);
+-            itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
+-                    R.color.live_duration_background_color));
++            itemDurationView.setBackgroundResource(R.drawable.badge_live);
+             itemDurationView.setVisibility(View.VISIBLE);
+             itemProgressView.setVisibility(View.GONE);
+         } else {
+diff --git a/app/src/main/res/drawable-mdpi/volunteer_activism_ic.xml b/app/src/main/res/drawable-mdpi/volunteer_activism_ic.xml
+index de6985c..09d2dad 100644
+--- a/app/src/main/res/drawable-mdpi/volunteer_activism_ic.xml
++++ b/app/src/main/res/drawable-mdpi/volunteer_activism_ic.xml
+@@ -1,9 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:viewportWidth="960"
+-    android:viewportHeight="960">
+-  <path
+-      android:pathData="M640,520 L474,358q-31,-30 -52.5,-66.5T400,212q0,-55 38.5,-93.5T532,80q32,0 60,13.5t48,36.5q20,-23 48,-36.5t60,-13.5q55,0 93.5,38.5T880,212q0,43 -21,79.5T807,358L640,520ZM640,408 L749,301q19,-19 35,-40.5t16,-48.5q0,-22 -15,-37t-37,-15q-14,0 -26.5,5.5T700,182l-60,72 -60,-72q-9,-11 -21.5,-16.5T532,160q-22,0 -37,15t-15,37q0,27 16,48.5t35,40.5l109,107ZM280,740l278,76 238,-74q-5,-9 -14.5,-15.5T760,720L558,720q-27,0 -43,-2t-33,-8l-93,-31 22,-78 81,27q17,5 40,8t68,4q0,-11 -6.5,-21T578,606l-234,-86h-64v220ZM40,880v-440h304q7,0 14,1.5t13,3.5l235,87q33,12 53.5,42t20.5,66h80q50,0 85,33t35,87v40L560,900l-280,-78v58L40,880ZM120,800h80v-280h-80v280ZM640,254Z"
+-      android:fillColor="#FF000000"/>
++<!-- Phosphor "hand-heart", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" >
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M16,152H48v56H16a8,8,0,0,1-8-8V160A8,8,0,0,1,16,152ZM192.54,40A39.12,39.12,0,0,0,156,64a39.12,39.12,0,0,0-36.54-24C97.67,40,80,58.31,80,80c0,14.56,7,27.71,16.73,40H140a20,20,0,0,1,0,40h4l37.78-8.68C203.82,135.07,232,109.23,232,80,232,58.31,214.33,40,192.54,40Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M230.33,141.06a24.34,24.34,0,0,0-18.61-4.77C230.5,117.33,240,98.48,240,80c0-26.47-21.29-48-47.46-48A47.58,47.58,0,0,0,156,48.75,47.58,47.58,0,0,0,119.46,32C93.29,32,72,53.53,72,80c0,11,3.24,21.69,10.06,33a31.87,31.87,0,0,0-14.75,8.4L44.69,144H16A16,16,0,0,0,0,160v40a16,16,0,0,0,16,16H120a7.93,7.93,0,0,0,1.94-.24l64-16a6.94,6.94,0,0,0,1.19-.4L226,182.82l.44-.2a24.6,24.6,0,0,0,3.93-41.56ZM119.46,48A31.15,31.15,0,0,1,148.6,67a8,8,0,0,0,14.8,0,31.15,31.15,0,0,1,29.14-19C209.59,48,224,62.65,224,80c0,19.51-15.79,41.58-45.66,63.9l-11.09,2.55A28,28,0,0,0,140,112H100.68C92.05,100.36,88,90.12,88,80,88,62.65,102.41,48,119.46,48ZM16,160H40v40H16Zm203.43,8.21-38,16.18L119,200H56V155.31l22.63-22.62A15.86,15.86,0,0,1,89.94,128H140a12,12,0,0,1,0,24H112a8,8,0,0,0,0,16h32a8.32,8.32,0,0,0,1.79-.2l67-15.41.31-.08a8.6,8.6,0,0,1,6.3,15.9Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/badge_duration.xml b/app/src/main/res/drawable/badge_duration.xml
+new file mode 100644
+index 0000000..491fad3
+--- /dev/null
++++ b/app/src/main/res/drawable/badge_duration.xml
+@@ -0,0 +1,4 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="@color/duration_background_color" />
++    <corners android:radius="12dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/badge_live.xml b/app/src/main/res/drawable/badge_live.xml
+new file mode 100644
+index 0000000..4ecdf19
+--- /dev/null
++++ b/app/src/main/res/drawable/badge_live.xml
+@@ -0,0 +1,4 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="@color/live_duration_background_color" />
++    <corners android:radius="12dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/bottom_tabs_background.xml b/app/src/main/res/drawable/bottom_tabs_background.xml
+new file mode 100644
+index 0000000..604676c
+--- /dev/null
++++ b/app/src/main/res/drawable/bottom_tabs_background.xml
+@@ -0,0 +1,5 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="#F21D1F26" />
++    <stroke android:width="1dp" android:color="#26FFFFFF" />
++    <corners android:radius="36dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/drawer_background.xml b/app/src/main/res/drawable/drawer_background.xml
+new file mode 100644
+index 0000000..64ad85f
+--- /dev/null
++++ b/app/src/main/res/drawable/drawer_background.xml
+@@ -0,0 +1,4 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="?android:attr/windowBackground" />
++    <corners android:topRightRadius="28dp" android:bottomRightRadius="28dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/drawer_header_bottom_background.xml b/app/src/main/res/drawable/drawer_header_bottom_background.xml
+index 9f97923..bddb19d 100644
+--- a/app/src/main/res/drawable/drawer_header_bottom_background.xml
++++ b/app/src/main/res/drawable/drawer_header_bottom_background.xml
+@@ -1,7 +1,4 @@
+-<?xml version="1.0" encoding="utf-8"?>
+ <shape xmlns:android="http://schemas.android.com/apk/res/android">
+-    <gradient
+-        android:angle="90"
+-        android:endColor="#00000000"
+-        android:startColor="#4D000000" />
++    <solid android:color="#33000000" />
++    <corners android:radius="20dp" />
+ </shape>
+diff --git a/app/src/main/res/drawable/drawer_header_card.xml b/app/src/main/res/drawable/drawer_header_card.xml
+new file mode 100644
+index 0000000..5879869
+--- /dev/null
++++ b/app/src/main/res/drawable/drawer_header_card.xml
+@@ -0,0 +1,5 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="#FF1B1D24" />
++    <stroke android:width="1dp" android:color="#26FFFFFF" />
++    <corners android:radius="28dp" />
++</shape>
+diff --git a/app/src/main/res/drawable/glass_card.xml b/app/src/main/res/drawable/glass_card.xml
+new file mode 100644
+index 0000000..f9d714e
+--- /dev/null
++++ b/app/src/main/res/drawable/glass_card.xml
+@@ -0,0 +1,7 @@
++<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="6dp" android:insetRight="6dp" android:insetTop="6dp" android:insetBottom="6dp">
++<shape>
++    <solid android:color="#12FFFFFF" />
++    <stroke android:width="1dp" android:color="#26FFFFFF" />
++    <corners android:radius="28dp" />
++</shape>
++</inset>
+diff --git a/app/src/main/res/drawable/ic_arrow_drop_down.xml b/app/src/main/res/drawable/ic_arrow_drop_down.xml
+index da5d308..9487cbd 100644
+--- a/app/src/main/res/drawable/ic_arrow_drop_down.xml
++++ b/app/src/main/res/drawable/ic_arrow_drop_down.xml
+@@ -1,10 +1,4 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M7,10l5,5 5,-5z" />
++<!-- Phosphor "caret-down", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_arrow_drop_up.xml b/app/src/main/res/drawable/ic_arrow_drop_up.xml
+index df4199d..f82a704 100644
+--- a/app/src/main/res/drawable/ic_arrow_drop_up.xml
++++ b/app/src/main/res/drawable/ic_arrow_drop_up.xml
+@@ -1,10 +1,4 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M7,14l5,-5 5,5z" />
++<!-- Phosphor "caret-up", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M216.49,168.49a12,12,0,0,1-17,0L128,97,56.49,168.49a12,12,0,0,1-17-17l80-80a12,12,0,0,1,17,0l80,80A12,12,0,0,1,216.49,168.49Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_bookmark.xml b/app/src/main/res/drawable/ic_bookmark.xml
+index 32cd107..60ffda2 100644
+--- a/app/src/main/res/drawable/ic_bookmark.xml
++++ b/app/src/main/res/drawable/ic_bookmark.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M17,3H7c-1.1,0 -1.99,0.9 -1.99,2L5,21l7,-3 7,3V5c0,-1.1 -0.9,-2 -2,-2z" />
++<!-- Phosphor "bookmark-simple", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M192,48V224l-64-40L64,224V48a8,8,0,0,1,8-8H184A8,8,0,0,1,192,48Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M184,32H72A16,16,0,0,0,56,48V224a8,8,0,0,0,12.24,6.78L128,193.43l59.77,37.35A8,8,0,0,0,200,224V48A16,16,0,0,0,184,32Zm0,177.57-51.77-32.35a8,8,0,0,0-8.48,0L72,209.57V48H184Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_file_download.xml b/app/src/main/res/drawable/ic_file_download.xml
+index b4d9e15..22ca8bf 100644
+--- a/app/src/main/res/drawable/ic_file_download.xml
++++ b/app/src/main/res/drawable/ic_file_download.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z" />
++<!-- Phosphor "download-simple", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M216,48V208H40V48A16,16,0,0,1,56,32H200A16,16,0,0,1,216,48Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_headset.xml b/app/src/main/res/drawable/ic_headset.xml
+index 3eff4b7..3dbd4f4 100644
+--- a/app/src/main/res/drawable/ic_headset.xml
++++ b/app/src/main/res/drawable/ic_headset.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M12,1c-4.97,0 -9,4.03 -9,9v7c0,1.66 1.34,3 3,3h3v-8H5v-2c0,-3.87 3.13,-7 7,-7s7,3.13 7,7v2h-4v8h3c1.66,0 3,-1.34 3,-3v-7c0,-4.97 -4.03,-9 -9,-9z" />
++<!-- Phosphor "headphones", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M80,144v40a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V128H64A16,16,0,0,1,80,144Zm112-16a16,16,0,0,0-16,16v40a16,16,0,0,0,16,16h16a16,16,0,0,0,16-16V128Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M201.89,54.66A104.08,104.08,0,0,0,24,128v56a24,24,0,0,0,24,24H64a24,24,0,0,0,24-24V144a24,24,0,0,0-24-24H40.36A88,88,0,0,1,128,40h.67a87.71,87.71,0,0,1,87,80H192a24,24,0,0,0-24,24v40a24,24,0,0,0,24,24h16a24,24,0,0,0,24-24V128A103.41,103.41,0,0,0,201.89,54.66ZM64,136a8,8,0,0,1,8,8v40a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V136Zm152,48a8,8,0,0,1-8,8H192a8,8,0,0,1-8-8V144a8,8,0,0,1,8-8h24Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_history.xml b/app/src/main/res/drawable/ic_history.xml
+index 4e21de1..8759974 100644
+--- a/app/src/main/res/drawable/ic_history.xml
++++ b/app/src/main/res/drawable/ic_history.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M13,3c-4.97,0 -9,4.03 -9,9L1,12l3.89,3.89 0.07,0.14L9,12L6,12c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08L13.5,8L12,8z" />
++<!-- Phosphor "clock-counter-clockwise", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M216,128a88,88,0,1,1-88-88A88,88,0,0,1,216,128Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_home.xml b/app/src/main/res/drawable/ic_home.xml
+index 48f968b..e89c047 100644
+--- a/app/src/main/res/drawable/ic_home.xml
++++ b/app/src/main/res/drawable/ic_home.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
++<!-- Phosphor "house", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M216,120v96H152V152H104v64H40V120a8,8,0,0,1,2.34-5.66l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,216,120Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_info_outline.xml b/app/src/main/res/drawable/ic_info_outline.xml
+index 3bbe519..6267d7a 100644
+--- a/app/src/main/res/drawable/ic_info_outline.xml
++++ b/app/src/main/res/drawable/ic_info_outline.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M11,7h2v2h-2zM11,11h2v6h-2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z" />
++<!-- Phosphor "info", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M224,128a96,96,0,1,1-96-96A96,96,0,0,1,224,128Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M144,176a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176Zm88-48A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128ZM124,96a12,12,0,1,0-12-12A12,12,0,0,0,124,96Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_live_tv.xml b/app/src/main/res/drawable/ic_live_tv.xml
+index 80fb172..0d67549 100644
+--- a/app/src/main/res/drawable/ic_live_tv.xml
++++ b/app/src/main/res/drawable/ic_live_tv.xml
+@@ -1,11 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:autoMirrored="true"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="@android:color/black"
+-        android:pathData="M21,6h-7.59l3.29,-3.29L16,2l-4,4 -4,-4 -0.71,0.71L10.59,6L3,6c-1.1,0 -2,0.89 -2,2v12c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2L23,8c0,-1.11 -0.9,-2 -2,-2zM21,20L3,20L3,8h18v12zM9,10v8l7,-4z" />
++<!-- Phosphor "monitor-play", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M208,48H48A16,16,0,0,0,32,64V176a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V64A16,16,0,0,0,208,48ZM112,152V88l48,32Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V64a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8Zm-48,48a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,224Zm-3.56-110.66-48-32A8,8,0,0,0,104,88v64a8,8,0,0,0,12.44,6.66l48-32a8,8,0,0,0,0-13.32ZM120,137.05V103l25.58,17Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_more_vert.xml b/app/src/main/res/drawable/ic_more_vert.xml
+index 1a873cf..7af7903 100644
+--- a/app/src/main/res/drawable/ic_more_vert.xml
++++ b/app/src/main/res/drawable/ic_more_vert.xml
+@@ -1,10 +1,4 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" />
++<!-- Phosphor "dots-three-vertical", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M112,60a16,16,0,1,1,16,16A16,16,0,0,1,112,60Zm16,52a16,16,0,1,0,16,16A16,16,0,0,0,128,112Zm0,68a16,16,0,1,0,16,16A16,16,0,0,0,128,180Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_picture_in_picture.xml b/app/src/main/res/drawable/ic_picture_in_picture.xml
+index 91fd524..668a7f2 100644
+--- a/app/src/main/res/drawable/ic_picture_in_picture.xml
++++ b/app/src/main/res/drawable/ic_picture_in_picture.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M19,7h-8v6h8L19,7zM21,3L3,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,1.98 2,1.98h18c1.1,0 2,-0.88 2,-1.98L23,5c0,-1.1 -0.9,-2 -2,-2zM21,19.01L3,19.01L3,4.98h18v14.03z" />
++<!-- Phosphor "picture-in-picture", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M224,64v64H136v72H40a8,8,0,0,1-8-8V64a8,8,0,0,1,8-8H216A8,8,0,0,1,224,64Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M216,48H40A16,16,0,0,0,24,64V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V64A16,16,0,0,0,216,48ZM40,64H216v56H136a8,8,0,0,0-8,8v64H40ZM216,192H144V136h72v56Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_playlist_add.xml b/app/src/main/res/drawable/ic_playlist_add.xml
+index 144f123..68ccc5e 100644
+--- a/app/src/main/res/drawable/ic_playlist_add.xml
++++ b/app/src/main/res/drawable/ic_playlist_add.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M14,10H3v2h11V10zM14,6H3v2h11V6zM18,14v-4h-2v4h-4v2h4v4h2v-4h4v-2H18zM3,16h7v-2H3V16z" />
++<!-- Phosphor "playlist", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M200,192a24,24,0,1,1-24-24A24,24,0,0,1,200,192Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M32,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H40A8,8,0,0,1,32,64Zm8,72H160a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16Zm72,48H40a8,8,0,0,0,0,16h72a8,8,0,0,0,0-16Zm135.66-57.7a8,8,0,0,1-10,5.36L208,122.75V192a32.05,32.05,0,1,1-16-27.69V112a8,8,0,0,1,10.3-7.66l40,12A8,8,0,0,1,247.66,126.3ZM192,192a16,16,0,1,0-16,16A16,16,0,0,0,192,192Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_rss_feed.xml b/app/src/main/res/drawable/ic_rss_feed.xml
+index a73eff5..bb99b5c 100644
+--- a/app/src/main/res/drawable/ic_rss_feed.xml
++++ b/app/src/main/res/drawable/ic_rss_feed.xml
+@@ -1,13 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M6.18,17.82m-2.18,0a2.18,2.18 0,1 1,4.36 0a2.18,2.18 0,1 1,-4.36 0" />
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M4,4.44v2.83c7.03,0 12.73,5.7 12.73,12.73h2.83c0,-8.59 -6.97,-15.56 -15.56,-15.56zM4,10.1v2.83c3.9,0 7.07,3.17 7.07,7.07h2.83c0,-5.47 -4.43,-9.9 -9.9,-9.9z" />
++<!-- Phosphor "rss", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M216,200H56V40A160,160,0,0,1,216,200Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M106.91,149.09A71.53,71.53,0,0,1,128,200a8,8,0,0,1-16,0,56,56,0,0,0-56-56,8,8,0,0,1,0-16A71.53,71.53,0,0,1,106.91,149.09ZM56,80a8,8,0,0,0,0,16A104,104,0,0,1,160,200a8,8,0,0,0,16,0A120,120,0,0,0,56,80Zm118.79,1.21A166.89,166.89,0,0,0,56,32a8,8,0,0,0,0,16A151,151,0,0,1,163.48,92.52,151,151,0,0,1,208,200a8,8,0,0,0,16,0A166.9,166.9,0,0,0,174.79,81.21ZM60,184a12,12,0,1,0,12,12A12,12,0,0,0,60,184Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_search.xml b/app/src/main/res/drawable/ic_search.xml
+index a889b09..1c974a7 100644
+--- a/app/src/main/res/drawable/ic_search.xml
++++ b/app/src/main/res/drawable/ic_search.xml
+@@ -1,10 +1,4 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z" />
++<!-- Phosphor "magnifying-glass", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_settings.xml b/app/src/main/res/drawable/ic_settings.xml
+index 1e259c6..497c8fd 100644
+--- a/app/src/main/res/drawable/ic_settings.xml
++++ b/app/src/main/res/drawable/ic_settings.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" />
++<!-- Phosphor "gear-six", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M230.1,108.76,198.25,90.62c-.64-1.16-1.31-2.29-2-3.41l-.12-36A104.61,104.61,0,0,0,162,32L130,49.89c-1.34,0-2.69,0-4,0L94,32A104.58,104.58,0,0,0,59.89,51.25l-.16,36c-.7,1.12-1.37,2.26-2,3.41l-31.84,18.1a99.15,99.15,0,0,0,0,38.46l31.85,18.14c.64,1.16,1.31,2.29,2,3.41l.12,36A104.61,104.61,0,0,0,94,224l32-17.87c1.34,0,2.69,0,4,0L162,224a104.58,104.58,0,0,0,34.08-19.25l.16-36c.7-1.12,1.37-2.26,2-3.41l31.84-18.1A99.15,99.15,0,0,0,230.1,108.76ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A111.92,111.92,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.63a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.1,8.1,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8,8,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_share.xml b/app/src/main/res/drawable/ic_share.xml
+index 40971e4..5e8c3ac 100644
+--- a/app/src/main/res/drawable/ic_share.xml
++++ b/app/src/main/res/drawable/ic_share.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z" />
++<!-- Phosphor "share-network", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M208,200a32,32,0,1,1-32-32A32,32,0,0,1,208,200ZM176,88a32,32,0,1,0-32-32A32,32,0,0,0,176,88Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M176,160a39.89,39.89,0,0,0-28.62,12.09l-46.1-29.63a39.8,39.8,0,0,0,0-28.92l46.1-29.63a40,40,0,1,0-8.66-13.45l-46.1,29.63a40,40,0,1,0,0,55.82l46.1,29.63A40,40,0,1,0,176,160Zm0-128a24,24,0,1,1-24,24A24,24,0,0,1,176,32ZM64,152a24,24,0,1,1,24-24A24,24,0,0,1,64,152Zm112,72a24,24,0,1,1,24-24A24,24,0,0,1,176,224Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_subscriptions.xml b/app/src/main/res/drawable/ic_subscriptions.xml
+index f2ac7be..be3b679 100644
+--- a/app/src/main/res/drawable/ic_subscriptions.xml
++++ b/app/src/main/res/drawable/ic_subscriptions.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportHeight="24"
+-    android:viewportWidth="24"
+-    android:width="24dp" >
+-    <path
+-        android:fillColor="@android:color/white"
+-        android:pathData="M20,8L4,8L4,6h16v2zM18,2L6,2v2h12L18,2zM22,12v8c0,1.1 -0.9,2 -2,2L4,22c-1.1,0 -2,-0.9 -2,-2v-8c0,-1.1 0.9,-2 2,-2h16c1.1,0 2,0.9 2,2zM16,16l-6,-3.27v6.53L16,16z"/>
++<!-- Phosphor "play-circle", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M128,32a96,96,0,1,0,96,96A96,96,0,0,0,128,32ZM108,168V88l64,40Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48.24-94.78-64-40A8,8,0,0,0,100,88v80a8,8,0,0,0,12.24,6.78l64-40a8,8,0,0,0,0-13.56ZM116,153.57V102.43L156.91,128Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_trending_up.xml b/app/src/main/res/drawable/ic_trending_up.xml
+index e7fd8e4..f34e1ad 100644
+--- a/app/src/main/res/drawable/ic_trending_up.xml
++++ b/app/src/main/res/drawable/ic_trending_up.xml
+@@ -1,10 +1,4 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M16,6l2.29,2.29 -4.88,4.88 -4,-4L2,16.59 3.41,18l6,-6 4,4 6.3,-6.29L22,12V6z" />
++<!-- Phosphor "trend-up", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M244,56v64a12,12,0,0,1-24,0V85l-75.51,75.52a12,12,0,0,1-17,0L96,129,32.49,192.49a12,12,0,0,1-17-17l72-72a12,12,0,0,1,17,0L136,135l67-67H168a12,12,0,0,1,0-24h64A12,12,0,0,1,244,56Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_tv.xml b/app/src/main/res/drawable/ic_tv.xml
+index 91d860e..5076232 100644
+--- a/app/src/main/res/drawable/ic_tv.xml
++++ b/app/src/main/res/drawable/ic_tv.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M21,6h-7.59l3.29,-3.29L16,2l-4,4 -4,-4 -0.71,0.71L10.59,6L3,6c-1.1,0 -2,0.89 -2,2v12c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2L23,8c0,-1.11 -0.9,-2 -2,-2zM21,20L3,20L3,8h18v12z" />
++<!-- Phosphor "television-simple", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M224,80V200a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H216A8,8,0,0,1,224,80Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M216,64H147.31l34.35-34.34a8,8,0,1,0-11.32-11.32L128,60.69,85.66,18.34A8,8,0,0,0,74.34,29.66L108.69,64H40A16,16,0,0,0,24,80V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V80A16,16,0,0,0,216,64Zm0,136H40V80H216V200Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_whatshot.xml b/app/src/main/res/drawable/ic_whatshot.xml
+index 84260ff..fd54e21 100644
+--- a/app/src/main/res/drawable/ic_whatshot.xml
++++ b/app/src/main/res/drawable/ic_whatshot.xml
+@@ -1,10 +1,5 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:tint="@color/defaultIconTint"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FF000000"
+-        android:pathData="M13.5,0.67s0.74,2.65 0.74,4.8c0,2.06 -1.35,3.73 -3.41,3.73 -2.07,0 -3.63,-1.67 -3.63,-3.73l0.03,-0.36C5.21,7.51 4,10.62 4,14c0,4.42 3.58,8 8,8s8,-3.58 8,-8C20,8.61 17.41,3.8 13.5,0.67zM11.71,19c-1.78,0 -3.22,-1.4 -3.22,-3.14 0,-1.62 1.05,-2.76 2.81,-3.12 1.77,-0.36 3.6,-1.21 4.62,-2.58 0.39,1.29 0.59,2.65 0.59,4.04 0,2.65 -2.15,4.8 -4.8,4.8z" />
++<!-- Phosphor "fire", MIT license -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256" android:tint="@color/defaultIconTint">
++    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.2" android:pathData="M208,144a80,80,0,0,1-160,0c0-30.57,14.42-58.26,31-80l33,32,26.27-72C159.86,41.92,208,88.15,208,144Z" />
++    <path android:fillColor="#FFFFFFFF" android:pathData="M183.89,153.34a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68ZM216,144a88,88,0,0,1-176,0c0-27.92,11-56.47,32.66-84.85a8,8,0,0,1,11.93-.89l24.12,23.41,22-60.41a8,8,0,0,1,12.63-3.41C165.21,36,216,84.55,216,144Zm-16,0c0-46.09-35.79-85.92-58.21-106.33L119.52,98.74a8,8,0,0,1-13.09,3L80.06,76.16C64.09,99.21,56,122,56,144a72,72,0,0,0,144,0Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/tab_glass_indicator.xml b/app/src/main/res/drawable/tab_glass_indicator.xml
+new file mode 100644
+index 0000000..dcab740
+--- /dev/null
++++ b/app/src/main/res/drawable/tab_glass_indicator.xml
+@@ -0,0 +1,6 @@
++<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="8dp" android:insetRight="8dp" android:insetTop="6dp" android:insetBottom="6dp">
++<shape>
++    <solid android:color="#FFFFFFFF" />
++    <corners android:radius="28dp" />
++</shape>
++</inset>
+diff --git a/app/src/main/res/layout-land/list_stream_card_item.xml b/app/src/main/res/layout-land/list_stream_card_item.xml
+index 7939425..99e57bb 100644
+--- a/app/src/main/res/layout-land/list_stream_card_item.xml
++++ b/app/src/main/res/layout-land/list_stream_card_item.xml
+@@ -10,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_search_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_search_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/drawer_header.xml b/app/src/main/res/layout/drawer_header.xml
+index fe076ff..896550f 100644
+--- a/app/src/main/res/layout/drawer_header.xml
++++ b/app/src/main/res/layout/drawer_header.xml
+@@ -4,17 +4,15 @@
+     xmlns:tools="http://schemas.android.com/tools"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:background="?colorPrimary"
++    android:padding="12dp"
+     android:nextFocusDown="@+id/drawer_header_action_button">
+ 
+-    <ImageView
++    <View
+         android:layout_width="match_parent"
+         android:layout_height="0dp"
+-        android:scaleType="centerCrop"
+-        android:src="@drawable/background_header"
++        android:background="@drawable/drawer_header_card"
+         app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintTop_toTopOf="parent"
+-        tools:ignore="ContentDescription" />
++        app:layout_constraintTop_toTopOf="parent" />
+ 
+     <LinearLayout
+         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/drawer_layout.xml b/app/src/main/res/layout/drawer_layout.xml
+index 2bd9950..25df584 100644
+--- a/app/src/main/res/layout/drawer_layout.xml
++++ b/app/src/main/res/layout/drawer_layout.xml
+@@ -5,6 +5,11 @@
+     android:layout_width="wrap_content"
+     android:layout_height="match_parent"
+     android:layout_gravity="start"
+-    android:background="?android:attr/windowBackground"
++    android:background="@drawable/drawer_background"
++    app:itemShapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
++    app:itemShapeInsetStart="12dp"
++    app:itemShapeInsetEnd="12dp"
++    app:itemHorizontalPadding="24dp"
++    app:itemIconPadding="20dp"
+     android:orientation="vertical"
+     app:headerLayout="@layout/drawer_header" />
+diff --git a/app/src/main/res/layout/fragment_main.xml b/app/src/main/res/layout/fragment_main.xml
+index ef25f8a..d6c126b 100644
+--- a/app/src/main/res/layout/fragment_main.xml
++++ b/app/src/main/res/layout/fragment_main.xml
+@@ -10,7 +10,7 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_alignParentTop="true"
+-        android:background="?attr/colorPrimary"
++        android:background="?attr/header_background_color"
+         app:tabRippleColor="@color/white"
+         app:tabIconTint="@color/white"
+         app:tabIndicatorColor="@color/white"
+diff --git a/app/src/main/res/layout/list_playlist_bookmark_item.xml b/app/src/main/res/layout/list_playlist_bookmark_item.xml
+index 10aa708..5fc462b 100644
+--- a/app/src/main/res/layout/list_playlist_bookmark_item.xml
++++ b/app/src/main/res/layout/list_playlist_bookmark_item.xml
+@@ -10,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="90dp"
+         android:layout_height="50dp"
+diff --git a/app/src/main/res/layout/list_playlist_card_item.xml b/app/src/main/res/layout/list_playlist_card_item.xml
+index c7dd4f1..513e7c4 100644
+--- a/app/src/main/res/layout/list_playlist_card_item.xml
++++ b/app/src/main/res/layout/list_playlist_card_item.xml
+@@ -11,7 +11,8 @@
+     android:clickable="true"
+     android:focusable="true">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="0dp"
+         android:layout_height="0dp"
+diff --git a/app/src/main/res/layout/list_playlist_grid_item.xml b/app/src/main/res/layout/list_playlist_grid_item.xml
+index 3ab6944..a2f5c07 100644
+--- a/app/src/main/res/layout/list_playlist_grid_item.xml
++++ b/app/src/main/res/layout/list_playlist_grid_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_grid_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_grid_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/list_playlist_item.xml b/app/src/main/res/layout/list_playlist_item.xml
+index 15e9bd8..c97a356 100644
+--- a/app/src/main/res/layout/list_playlist_item.xml
++++ b/app/src/main/res/layout/list_playlist_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_search_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_search_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/list_playlist_mini_item.xml b/app/src/main/res/layout/list_playlist_mini_item.xml
+index a1f7014..a3503fc 100644
+--- a/app/src/main/res/layout/list_playlist_mini_item.xml
++++ b/app/src/main/res/layout/list_playlist_mini_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="90dp"
+         android:layout_height="50dp"
+diff --git a/app/src/main/res/layout/list_stream_card_item.xml b/app/src/main/res/layout/list_stream_card_item.xml
+index 968dca0..673e443 100644
+--- a/app/src/main/res/layout/list_stream_card_item.xml
++++ b/app/src/main/res/layout/list_stream_card_item.xml
+@@ -5,18 +5,20 @@
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:paddingTop="@dimen/channel_item_grid_padding"
+-    android:paddingBottom="@dimen/channel_item_grid_padding"
+-    android:background="?attr/selectableItemBackground"
+     android:clickable="true"
+-    android:focusable="true">
++    android:focusable="true"
++    android:background="@drawable/glass_card"
++    android:foreground="?attr/selectableItemBackground"
++    android:paddingTop="8dp"
++    android:paddingBottom="16dp">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="0dp"
+         android:layout_height="0dp"
+-        android:layout_marginStart="2dp"
+-        android:layout_marginEnd="2dp"
++        android:layout_marginStart="16dp"
++        android:layout_marginEnd="16dp"
+         android:scaleType="centerCrop"
+         android:src="@drawable/placeholder_thumbnail_video"
+         app:layout_constraintBottom_toTopOf="@+id/itemProgressView"
+@@ -32,7 +34,7 @@
+         android:layout_marginEnd="@dimen/video_item_search_duration_margin"
+         android:layout_marginBottom="@dimen/video_item_search_duration_margin"
+         android:background="@color/duration_background_color"
+-        android:paddingHorizontal="@dimen/video_item_search_duration_horizontal_padding"
++        android:paddingHorizontal="8dp"
+         android:paddingVertical="@dimen/video_item_search_duration_vertical_padding"
+         android:textAllCaps="true"
+         android:textAppearance="?android:attr/textAppearanceSmall"
+@@ -42,6 +44,18 @@
+         app:layout_constraintRight_toRightOf="@id/itemThumbnailView"
+         tools:text="1:09:10" />
+ 
++    <com.google.android.material.imageview.ShapeableImageView
++        android:id="@+id/itemUploaderAvatar"
++        android:layout_width="40dp"
++        android:layout_height="40dp"
++        android:layout_marginStart="16dp"
++        android:layout_marginTop="10dp"
++        android:scaleType="centerCrop"
++        android:visibility="gone"
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Avatar"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintTop_toBottomOf="@id/itemThumbnailView" />
++
+     <org.schabi.newpipe.views.NewPipeTextView
+         android:id="@+id/itemVideoTitleView"
+         android:layout_width="0dp"
+@@ -53,7 +67,8 @@
+         android:layout_marginTop="@dimen/margin_small"
+         android:textAppearance="?textAppearanceListItem"
+         app:layout_constraintEnd_toEndOf="@id/itemThumbnailView"
+-        app:layout_constraintStart_toStartOf="@id/itemThumbnailView"
++        app:layout_constraintStart_toEndOf="@id/itemUploaderAvatar"
++        app:layout_goneMarginStart="12dp"
+         app:layout_constraintTop_toBottomOf="@id/itemThumbnailView"
+         tools:text="Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nunc tristique vitae sem vitae blanditLorem ipsumLorem ipsumLorem ipsumLorem ipsumLorem ipsumLorem ipsumLorem ipsum" />
+ 
+diff --git a/app/src/main/res/layout/list_stream_grid_item.xml b/app/src/main/res/layout/list_stream_grid_item.xml
+index 9d5636f..614dfd4 100644
+--- a/app/src/main/res/layout/list_stream_grid_item.xml
++++ b/app/src/main/res/layout/list_stream_grid_item.xml
+@@ -10,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_grid_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_grid_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/list_stream_item.xml b/app/src/main/res/layout/list_stream_item.xml
+index 7939425..99e57bb 100644
+--- a/app/src/main/res/layout/list_stream_item.xml
++++ b/app/src/main/res/layout/list_stream_item.xml
+@@ -10,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_search_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_search_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/list_stream_mini_item.xml b/app/src/main/res/layout/list_stream_mini_item.xml
+index 2eab66e..a0e3305 100644
+--- a/app/src/main/res/layout/list_stream_mini_item.xml
++++ b/app/src/main/res/layout/list_stream_mini_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="98dp"
+         android:layout_height="55dp"
+diff --git a/app/src/main/res/layout/list_stream_playlist_card_item.xml b/app/src/main/res/layout/list_stream_playlist_card_item.xml
+index 581a9d7..22a21d3 100644
+--- a/app/src/main/res/layout/list_stream_playlist_card_item.xml
++++ b/app/src/main/res/layout/list_stream_playlist_card_item.xml
+@@ -11,7 +11,8 @@
+     android:clickable="true"
+     android:focusable="true">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="0dp"
+         android:layout_height="0dp"
+diff --git a/app/src/main/res/layout/list_stream_playlist_grid_item.xml b/app/src/main/res/layout/list_stream_playlist_grid_item.xml
+index 601ca58..d62ec69 100644
+--- a/app/src/main/res/layout/list_stream_playlist_grid_item.xml
++++ b/app/src/main/res/layout/list_stream_playlist_grid_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="@dimen/video_item_grid_thumbnail_image_width"
+         android:layout_height="@dimen/video_item_grid_thumbnail_image_height"
+diff --git a/app/src/main/res/layout/list_stream_playlist_item.xml b/app/src/main/res/layout/list_stream_playlist_item.xml
+index 0beee54..5a1a242 100644
+--- a/app/src/main/res/layout/list_stream_playlist_item.xml
++++ b/app/src/main/res/layout/list_stream_playlist_item.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
++<RelativeLayout xmlns:app="http://schemas.android.com/apk/res-auto"
++    xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:id="@+id/itemRoot"
+     android:layout_width="match_parent"
+@@ -9,7 +10,8 @@
+     android:focusable="true"
+     android:padding="@dimen/video_item_search_padding">
+ 
+-    <ImageView
++    <com.google.android.material.imageview.ShapeableImageView
++        app:shapeAppearance="@style/ShapeAppearance.NewPipe.Thumbnail"
+         android:id="@+id/itemThumbnailView"
+         android:layout_width="98dp"
+         android:layout_height="55dp"
+diff --git a/app/src/main/res/layout/toolbar_layout.xml b/app/src/main/res/layout/toolbar_layout.xml
+index d4e1729..9fe50ff 100644
+--- a/app/src/main/res/layout/toolbar_layout.xml
++++ b/app/src/main/res/layout/toolbar_layout.xml
+@@ -10,7 +10,7 @@
+         android:id="@+id/toolbar"
+         android:layout_width="match_parent"
+         android:layout_height="?attr/actionBarSize"
+-        android:background="?attr/colorPrimary"
++        android:background="?attr/header_background_color"
+         android:gravity="center_vertical"
+         android:minHeight="?attr/actionBarSize"
+         android:theme="@style/ToolbarTheme">
+diff --git a/app/src/main/res/values/attrs.xml b/app/src/main/res/values/attrs.xml
+index 01dbfce..d95173e 100644
+--- a/app/src/main/res/values/attrs.xml
++++ b/app/src/main/res/values/attrs.xml
+@@ -18,4 +18,5 @@
+     <attr name="card_item_background_color" format="color" />
+     <attr name="card_item_contrast_color" format="color" />
+     <attr name="border_color" format="color" />
++    <attr name="header_background_color" format="reference|color" />
+ </resources>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index 73e8a0c..a561901 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -25,9 +25,9 @@
+     <color name="light_border_color">#33000000</color>
+ 
+     <!-- Dark Theme -->
+-    <color name="dark_background_color">#222222</color>
+-    <color name="dark_dialog_background_color">#424242</color>
+-    <color name="dark_settings_accent_color">#ff5252</color>
++    <color name="dark_background_color">#07080B</color>
++    <color name="dark_dialog_background_color">#26262A</color>
++    <color name="dark_settings_accent_color">#FF4D51</color>
+     <color name="dark_separator_color">#0affffff</color>
+     <color name="dark_ripple_color">#48ffffff</color>
+     <color name="dark_selected_color">#2affffff</color>
+@@ -36,8 +36,8 @@
+     <color name="dark_license_background_color">#424242</color>
+     <color name="dark_license_text_color">#ffffff</color>
+     <color name="dark_queue_background_color">#af000000</color>
+-    <color name="dark_card_item_background_color">#313131</color>
+-    <color name="dark_card_item_contrast_color">#474747</color>
++    <color name="dark_card_item_background_color">#15171D</color>
++    <color name="dark_card_item_contrast_color">#2E2E33</color>
+     <color name="dark_border_color">#33FFFFFF</color>
+ 
+     <!-- Black Theme -->
+diff --git a/app/src/main/res/values/colors_services.xml b/app/src/main/res/values/colors_services.xml
+index f348781..7837bd9 100644
+--- a/app/src/main/res/values/colors_services.xml
++++ b/app/src/main/res/values/colors_services.xml
+@@ -4,7 +4,7 @@
+     <color name="light_youtube_primary_color">#e53935</color>
+     <color name="light_youtube_accent_color">#000000</color>
+ 
+-    <color name="dark_youtube_primary_color">#992722</color>
++    <color name="dark_youtube_primary_color">#E5252A</color>
+     <color name="dark_youtube_accent_color">#FFFFFF</color>
+ 
+     <!-- SoundCloud -->
+diff --git a/app/src/main/res/values/settings_keys.xml b/app/src/main/res/values/settings_keys.xml
+index d5cc130..2809777 100644
+--- a/app/src/main/res/values/settings_keys.xml
++++ b/app/src/main/res/values/settings_keys.xml
+@@ -1421,7 +1421,7 @@
+     </string-array>
+ 
+     <string name="list_view_mode_key">list_view_mode</string>
+-    <string name="list_view_mode_value">@string/list_view_mode_auto_key</string>
++    <string name="list_view_mode_value">@string/list_view_mode_card_key</string>
+ 
+     <!-- TODO: Use these across the app instead of hardcoding it -->
+     <string name="list_view_mode_auto_key">auto</string>
+diff --git a/app/src/main/res/values/styles.xml b/app/src/main/res/values/styles.xml
+index 164f106..5947087 100644
+--- a/app/src/main/res/values/styles.xml
++++ b/app/src/main/res/values/styles.xml
+@@ -25,6 +25,7 @@
+     <!-- Light Theme -->
+     <style name="Base.V21.LightTheme" parent="Base">
+         <item name="colorPrimary">@color/light_youtube_primary_color</item>
++        <item name="header_background_color">?attr/colorPrimary</item>
+         <item name="colorPrimaryDark">@color/light_youtube_primary_color</item>
+         <item name="colorAccent">@color/light_youtube_accent_color</item>
+         <item name="android:windowBackground">@color/light_background_color</item>
+@@ -49,7 +50,8 @@
+     <!-- Dark Theme -->
+     <style name="Base.V21.DarkTheme" parent="Base">
+         <item name="colorPrimary">@color/dark_youtube_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
++        <item name="header_background_color">@color/dark_background_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+         <item name="colorAccent">@color/dark_youtube_accent_color</item>
+         <item name="android:windowBackground">@color/dark_background_color</item>
+         <item name="windowBackground">@color/dark_background_color</item>
+@@ -76,6 +78,7 @@
+         <item name="windowBackground">@color/black_background_color</item>
+ 
+         <item name="separator_color">@color/black_separator_color</item>
++        <item name="header_background_color">@color/black_background_color</item>
+         <item name="contrast_background_color">@color/black_contrast_background_color</item>
+ 
+         <item name="card_item_background_color">@color/black_card_item_background_color</item>
+@@ -155,4 +158,11 @@
+ 
+     <style name="RouterActivityThemeDark" parent="Base.RouterActivityThemeDark" />
+ 
++    <style name="ShapeAppearance.NewPipe.Thumbnail" parent="">
++        <item name="cornerFamily">rounded</item>
++        <item name="cornerSize">24dp</item>
++    </style>
++    <style name="ShapeAppearance.NewPipe.Avatar" parent="">
++        <item name="cornerSize">50%</item>
++    </style>
+ </resources>
+diff --git a/app/src/main/res/values/styles_services.xml b/app/src/main/res/values/styles_services.xml
+index db1fba3..7163403 100644
+--- a/app/src/main/res/values/styles_services.xml
++++ b/app/src/main/res/values/styles_services.xml
+@@ -6,11 +6,11 @@
+     </style>
+ 
+     <style name="DarkTheme.YouTube" parent="DarkTheme" tools:keep="@style/DarkTheme_YouTube">
+-        <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+     </style>
+ 
+     <style name="BlackTheme.YouTube" parent="BlackTheme" tools:keep="@style/BlackTheme_YouTube">
+-        <item name="colorPrimaryDark">@color/dark_youtube_primary_color</item>
++        <item name="colorPrimaryDark">@color/black_background_color</item>
+     </style>
+ 
+     <!-- SoundCloud -->
+@@ -24,7 +24,7 @@
+ 
+     <style name="DarkTheme.SoundCloud" parent="DarkTheme" tools:keep="@style/DarkTheme_SoundCloud">
+         <item name="colorPrimary">@color/dark_soundcloud_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_soundcloud_primary_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+         <item name="colorAccent">@color/dark_soundcloud_accent_color</item>
+         <item name="progress_horizontal_drawable">@drawable/progress_soundcloud_horizontal_dark
+         </item>
+@@ -32,7 +32,7 @@
+ 
+     <style name="BlackTheme.SoundCloud" parent="BlackTheme" tools:keep="@style/BlackTheme_SoundCloud">
+         <item name="colorPrimary">@color/dark_soundcloud_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_soundcloud_primary_color</item>
++        <item name="colorPrimaryDark">@color/black_background_color</item>
+         <item name="colorAccent">@color/dark_soundcloud_accent_color</item>
+         <item name="progress_horizontal_drawable">@drawable/progress_soundcloud_horizontal_dark
+         </item>
+@@ -47,13 +47,13 @@
+ 
+     <style name="DarkTheme.PeerTube" parent="DarkTheme" tools:keep="@style/DarkTheme_PeerTube">
+         <item name="colorPrimary">@color/dark_peertube_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_peertube_primary_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+         <item name="colorAccent">@color/dark_peertube_accent_color</item>
+     </style>
+ 
+     <style name="BlackTheme.PeerTube" parent="BlackTheme" tools:keep="@style/BlackTheme_PeerTube">
+         <item name="colorPrimary">@color/dark_peertube_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_peertube_primary_color</item>
++        <item name="colorPrimaryDark">@color/black_background_color</item>
+         <item name="colorAccent">@color/dark_peertube_accent_color</item>
+     </style>
+ 
+@@ -66,13 +66,13 @@
+ 
+     <style name="DarkTheme.media.ccc.de" parent="DarkTheme" tools:keep="@style/DarkTheme_media_ccc_de">
+         <item name="colorPrimary">@color/dark_media_ccc_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_media_ccc_primary_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+         <item name="colorAccent">@color/dark_media_ccc_accent_color</item>
+     </style>
+ 
+     <style name="BlackTheme.media.ccc.de" parent="BlackTheme" tools:keep="@style/BlackTheme_media_ccc_de">
+         <item name="colorPrimary">@color/dark_media_ccc_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_media_ccc_primary_color</item>
++        <item name="colorPrimaryDark">@color/black_background_color</item>
+         <item name="colorAccent">@color/dark_media_ccc_accent_color</item>
+     </style>
+ 
+@@ -85,13 +85,13 @@
+ 
+     <style name="DarkTheme.Bandcamp" parent="DarkTheme" tools:keep="@style/DarkTheme_Bandcamp">
+         <item name="colorPrimary">@color/dark_bandcamp_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_bandcamp_primary_color</item>
++        <item name="colorPrimaryDark">@color/dark_background_color</item>
+         <item name="colorAccent">@color/dark_bandcamp_accent_color</item>
+     </style>
+ 
+     <style name="BlackTheme.Bandcamp" parent="BlackTheme" tools:keep="@style/BlackTheme_Bandcamp">
+         <item name="colorPrimary">@color/dark_bandcamp_primary_color</item>
+-        <item name="colorPrimaryDark">@color/dark_bandcamp_primary_color</item>
++        <item name="colorPrimaryDark">@color/black_background_color</item>
+         <item name="colorAccent">@color/dark_bandcamp_accent_color</item>
+     </style>
+ 
+diff --git a/app/src/main/res/xml/appearance_settings.xml b/app/src/main/res/xml/appearance_settings.xml
+index d8f6bf5..7d32232 100644
+--- a/app/src/main/res/xml/appearance_settings.xml
++++ b/app/src/main/res/xml/appearance_settings.xml
+@@ -59,7 +59,7 @@
+         app:iconSpaceReserved="false" />
+ 
+     <SwitchPreferenceCompat
+-        android:defaultValue="false"
++        android:defaultValue="true"
+         android:key="@string/main_tabs_position_key"
+         android:summary="@string/main_tabs_position_summary"
+         android:title="@string/main_tabs_position_title"
